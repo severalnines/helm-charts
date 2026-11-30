@@ -1,0 +1,38 @@
+{{- if and (include "ccxdeps.gatewayAPI.enabled" .) .Values.gatewayAPI.timeouts.enabled }}
+{{- with .Values.gatewayAPI.timeouts }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: ccxdeps-gateway-timeouts
+  labels:
+    {{- include "ccx.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .targetGatewayName | default "ccx-gateway" }}
+  timeout:
+    http:
+      requestTimeout: {{ .requestTimeout | default "0s" | quote }}
+      streamIdleTimeout: {{ .streamIdleTimeout | default "60s" | quote }}
+{{- range .websocketRoutes }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: ccxdeps-{{ .name }}-websocket-timeouts
+  labels:
+    {{- include "ccx.labels" $ | nindent 4 }}
+spec:
+  # Route-level policy wins over the Gateway-level one above for the same fields.
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ .name | required "gatewayAPI.timeouts.websocketRoutes[].name is required" }}
+  timeout:
+    http:
+      requestTimeout: "0s" # 0 = no total-duration limit
+      streamIdleTimeout: {{ .streamIdleTimeout | default "60s" | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

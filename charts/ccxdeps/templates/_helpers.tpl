@@ -120,3 +120,18 @@ Create the name of the service account to use
 {{- define "loki.password" -}}
 {{- .Values.loki.password | default (randAlphaNum 32) -}}
 {{- end -}}
+{{/*
+True when this namespace's ccx release uses Gateway API: either this ccxdeps installs the
+Envoy Gateway controller itself, or gatewayAPI.enabled is set because the controller lives in
+another ccxdeps on the same cluster.
+*/}}
+{{- define "ccxdeps.gatewayAPI.enabled" -}}
+{{- if or (index .Values "envoy-gateway").enabled .Values.gatewayAPI.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Name of the cluster-wide Gateway API ClusterIssuer.
+*/}}
+{{- define "ccxdeps.gatewayAPI.clusterIssuerName" -}}
+{{- .Values.gatewayAPI.clusterIssuer.name | default "letsencrypt-gateway" -}}
+{{- end -}}
