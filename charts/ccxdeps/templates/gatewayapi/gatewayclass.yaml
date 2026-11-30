@@ -1,0 +1,40 @@
+{{- if and (index .Values "envoy-gateway").enabled .Values.gatewayAPI.gatewayClass.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayAPI.gatewayClass.name | default "envoy-gateway" }}
+  labels:
+    {{- include "ccx.labels" . | nindent 4 }}
+spec:
+  controllerName: {{ .Values.gatewayAPI.gatewayClass.controllerName | default "gateway.envoyproxy.io/gatewayclass-controller" }}
+  {{- with .Values.gatewayAPI.envoyProxy }}
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: {{ .name | default "ccx-envoy-proxy" }}
+    namespace: {{ $.Release.Namespace }}
+  {{- end }}
+---
+{{- with .Values.gatewayAPI.envoyProxy }}
+{{- $kind := .kind | default "DaemonSet" }}
+{{- if not (has $kind (list "DaemonSet" "Deployment")) }}
+{{- fail (printf "gatewayAPI.envoyProxy.kind must be DaemonSet or Deployment, got %q" $kind) }}
+{{- end }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ .name | default "ccx-envoy-proxy" }}
+  labels:
+    {{- include "ccx.labels" $ | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      {{- if eq $kind "DaemonSet" }}
+      envoyDaemonSet: {}
+      {{- else }}
+      envoyDeployment:
+        replicas: {{ .replicas | default 2 }}
+      {{- end }}
+{{- end }}
+{{- end }}
