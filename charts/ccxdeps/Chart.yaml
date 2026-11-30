@@ -17,7 +17,7 @@ type: application
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
 
 
-version: 0.6.22
+version: 0.6.25
 
 
 dependencies:
@@ -62,3 +62,8 @@ dependencies:
     repository: oci://registry-1.docker.io/bitnamicharts
     version: 24.8.1
     condition: keycloak.enabled
+  - name: gateway-helm
+    repository: oci://docker.io/envoyproxy
+    version: v1.9.1
+    condition: envoy-gateway.enabled
+    alias: envoy-gateway
