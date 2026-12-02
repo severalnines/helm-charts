@@ -17,7 +17,7 @@ icon: https://st.s9s.io/ccx/logo/ccx-purple.svg
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
 
-version: 1.58.1
+version: 1.58.2
 
 
 # This is the version number of the application being deployed. This version number should be
@@ -25,4 +25,4 @@ version: 1.58.1
 # follow Semantic Versioning. They should reflect the version the application is using.
 # It is recommended to use it with quotes.
 # THIS IS THE CCX RELEASE VERSION
-appVersion: "1.58.1"
+appVersion: "1.58.2"

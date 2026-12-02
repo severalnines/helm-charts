@@ -59,7 +59,7 @@ cmon:
     password: Super$3cr3t
   vault:
     enabled: false
-  image: severalnines/cmon:2.4.0-27420
+  image: severalnines/cmon:2.4.0-27849
   sshImage: severalnines/clustercontrol-ssh:2.5.0-1
   secretStorageEngine: k8s # secret storage engine for cmon (e.g. k8s, vault)
   extra_args: [ ] # extra arguments for cmon binary
@@ -144,7 +144,7 @@ ccx:
 
   ## default settings for all backend components
   backend:
-    image: europe-docker.pkg.dev/severalnines-public/ccx/ccx-backend:7243
+    image: europe-docker.pkg.dev/severalnines-public/ccx/ccx-backend:7418
 
   ## postgresql server used by all backend components
   db:
@@ -526,6 +526,7 @@ ccx:
         requests:
           cpu: 10m
           memory: 50Mi
+      # extraVolumes and extraVolumeMounts go to ccx-stores, ccx-runner-service and ccx-state-worker
       extraVolumeMounts:
       #The example below for volume mount
       # - name: conf-fluentbit
