@@ -2,6 +2,17 @@ apiVersion: v1
 entries:
   ccx:
   - apiVersion: v2
+    appVersion: 1.58.2
+    created: "2026-12-02T09:52:01.072766375Z"
+    description: A Helm chart for CCX
+    digest: 86d99091863669c3adf32773453e395b2d8731a3fcb86b4e03bea25b487a46a0
+    icon: https://st.s9s.io/ccx/logo/ccx-purple.svg
+    name: ccx
+    type: application
+    urls:
+    - https://github.com/severalnines/helm-charts/releases/download/ccx-1.58.2/ccx-1.58.2.tgz
+    version: 1.58.2
+  - apiVersion: v2
     appVersion: 1.58.1
     created: "2026-11-20T14:04:36.351384918Z"
     description: A Helm chart for CCX
@@ -3686,4 +3697,4 @@ entries:
     urls:
     - https://github.com/severalnines/helm-charts/releases/download/kuber-agent-0.1.0/kuber-agent-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-01T10:01:47.552501471Z"
+generated: "2026-12-02T09:52:01.073120025Z"
