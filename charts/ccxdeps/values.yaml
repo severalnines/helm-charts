@@ -6,7 +6,10 @@
 createDatabases: true
 # installOperators option will install postgres operator
 installOperators: true
-# ingressController option will install nginx ingress controller
+# ingressController option will install nginx ingress controller. For now this is independent of
+# envoy-gateway / gatewayAPI below - enabling one does not disable the other, so an environment can
+# run ingress-nginx for its existing Ingress resources while a helm-ccx release with
+# ccx.ingress.controller: gatewayAPI uses Envoy Gateway on the same cluster.
 ingressController:
   enabled: false
 
@@ -23,7 +26,11 @@ ingress-nginx:
       X-XSS-Protection: 1; mode=block
     config:
       allow-backend-server-header: "true"
-      # allow-snippet-annotations: "true"
+      # nginx2root (CVE-2026-123634): block user-supplied *-snippet annotations
+      allow-snippet-annotations: "false"
+      # nginx2root (CVE-2026-123007, CVE-2026-123633): ingress-nginx is archived and
+      # ships nginx 1.27.x with no fix; disabling HTTP/2 blocks the RCE vectors
+      use-http2: "false"
       use-forwarded-headers: "true"
       hide-headers: "Server,X-Powered-By"
     kind: DaemonSet
@@ -42,6 +49,94 @@ ingress-nginx:
           operator: NotIn
           values:
           - disabled
+
+# envoy-gateway option installs the Envoy Gateway controller (https://gateway.envoyproxy.io), the
+# Gateway API implementation to pair with a helm-ccx release deployed with
+# ccx.ingress.controller: gatewayAPI. Independent of ingressController above.
+# The controller (and its CRDs, the GatewayClass and EnvoyProxy below) is cluster-wide: enable it in
+# exactly one ccxdeps per cluster. Every other ccxdeps whose ccx uses Gateway API sets
+# gatewayAPI.enabled: true instead.
+envoy-gateway:
+  enabled: false
+  config:
+    envoyGateway:
+      provider:
+        type: Kubernetes
+        kubernetes:
+          deploy:
+            # Run each Gateway's Envoy proxy pods in the Gateway's own (ccx) namespace instead of the
+            # controller's namespace.
+            type: GatewayNamespace
+      extensionApis:
+        # Lets routes use Envoy "Backend" objects - helm-ccx's ccx.ingress.gatewayAPI.envoyBackendTLS
+        # uses them to reach ccv2-mcc / cmon-master over TLS.
+        enableBackend: true
+gatewayAPI:
+  # Per-namespace Gateway API support for this namespace's ccx-gateway: headers and timeout
+  # policies and the ClusterIssuer. On automatically when envoy-gateway.enabled is true; set it in
+  # ccxdeps installs that use a controller installed by another ccxdeps.
+  enabled: false
+  # gatewayClass and envoyProxy are cluster-wide and only created by the ccxdeps with
+  # envoy-gateway.enabled.
+  gatewayClass:
+    create: true
+    name: envoy-gateway
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  envoyProxy:
+    name: ccx-envoy-proxy
+    kind: DaemonSet # DaemonSet | Deployment
+    replicas: 2 
+    serviceAnnotations: {}
+  headers:
+    enabled: true
+    targetGatewayName: ccx-gateway
+    # Overwrites any value the backend sent - same as ingress-nginx addHeaders (more_set_headers).
+    set:
+      Strict-Transport-Security: max-age=31536000; includeSubDomains # ingress-nginx hsts default
+      Referrer-Policy: no-referrer
+      X-Content-Type-Options: nosniff
+      X-Frame-Options: SAMEORIGIN
+      X-XSS-Protection: 1; mode=block
+    # Appends to any value the backend sent (Envoy "add"); nginx has no equivalent. Usually leave empty.
+    add: {}
+    # Not sent by ingress-nginx. Opt-in: applies to every host on the Gateway (CCX UI, cc UI,
+    # /keycloak, /loki) and overwrites backend CSPs such as Keycloak's - test each app before enabling.
+    contentSecurityPolicy:
+      enabled: false
+      value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' https:; connect-src 'self' https: wss:; media-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self' http://localhost:* http://127.0.0.1:*;"
+    remove:
+      - Server
+      - X-Powered-By
+    proxyProtocol:
+      enabled: false
+      # Also accept connections without the header (their client IP is the TCP peer). Anything that can
+      # reach Envoy directly (pods, node ports) can then send its own header and pick its client IP.
+      optional: false
+    useForwardedHeaders: false
+  # Envoy's default is a 15s limit on the whole request. ingress-nginx's 60s proxy-read/send-timeout
+  # are idle limits (60s without data), so long downloads/streams that keep sending data are not cut.
+  timeouts:
+    enabled: true
+    targetGatewayName: ccx-gateway
+    requestTimeout: "0s" # total-duration limit; "0s" = none, like nginx
+    streamIdleTimeout: 60s # like nginx proxy-read-timeout / proxy-send-timeout
+    # Optional per-HTTPRoute overrides (route-level policy wins over the Gateway-level one), e.g.
+    # - name: cmon-httproute
+    #   streamIdleTimeout: 300s
+    websocketRoutes: []
+  # One ClusterIssuer for the whole cluster, created by the ccxdeps with envoy-gateway.enabled.
+  # Every ccx namespace uses it (ccx.ingress.ssl.clusterIssuer: <name>); HTTP-01 challenges are
+  # answered through that namespace's own ccx-gateway.
+  clusterIssuer:
+    create: true
+    name: letsencrypt-gateway
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: # defaults to <name>-key
+    targetGatewayName: ccx-gateway
+    # Leave empty so each Certificate uses the Gateway in its own namespace. Setting it pins every
+    # challenge to one namespace's Gateway.
+    targetGatewayNamespace:
+
 nats:
   enabled: true
   nameOverride: "ccx-nats"
@@ -64,9 +159,6 @@ postgres-operator:
 postgresql:
   replicas: 1
   storageClass:
-  # adds a postgres_exporter sidecar to the acid-ccx cluster, using the
-  # operator-managed postgres superuser credentials so pg_stat_database
-  # metrics are visible across all databases in the cluster
   metrics:
     enabled: false
     image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1
@@ -81,6 +173,7 @@ external-dns:
   # Service source is required
   - service
   - ingress
+  - gateway-httproute
   txtPrefix: ccx-
 # installation and configuration option for mysql operator
 oracle-mysql-operator:
@@ -125,30 +218,9 @@ mysql-innodbcluster:
       resources:
         requests:
           memory: "1024Mi"
-  # enables the operator's built-in mysqld_exporter sidecar (creates a local
-  # "mysqlmetrics" DB user via auth_socket and publishes /metrics on the
-  # "metrics" port of the <release>-instances service).
-  # NOTE: pinned to v0.14.0 on purpose, not the current stable release.
-  # The operator writes the exporter's my.cnf with "socket=unix:///var/run/..."
-  # (unix:// prefix included). mysqld_exporter <=0.14.0 strips that prefix
-  # correctly; 0.15.0+ changed my.cnf handling and either fails to parse the
-  # file at all ("no user specified in section or parent", seen on v0.19.0)
-  # or takes the socket value literally and tries to open a file named
-  # "unix://..." (seen on v0.15.1) -- confirmed both ways against the mysql
-  # 2.2.8 operator on stefan-development-cluster. Don't bump this without
-  # retesting mysql_up against a real cluster.
   metrics:
     enable: false
     image: prom/mysqld-exporter:v0.14.0
-    # intended to enable the Table/Schema Storage, Performance Schema I/O, and
-    # InnoDB Internal Metrics sections of the MySQL InnoDB Cluster Grafana
-    # dashboard. CURRENTLY A NO-OP: confirmed live (container args on the
-    # running ccxdeps-0 metrics container) that mysql-operator 2.2.8 does not
-    # apply spec.metrics.options to the exporter container at all -- this is
-    # the same bug as https://bugs.mysql.com/bug.php?id=113196, just also
-    # reproduced here on a newer operator version than the one in that report.
-    # Left in place so those three dashboard sections start working for free
-    # the moment mysql-operator ships a fix, with nothing to change on our end.
     options:
       - --collect.info_schema.tables
       - --collect.perf_schema.tableiowaits
@@ -321,6 +393,10 @@ cert-manager:
   enabled: false
   crds:
     enabled: true
+  config:
+    apiVersion: controller.config.cert-manager.io/v1alpha1
+    kind: ControllerConfiguration
+    enableGatewayAPI: true
 email: "some@email.com"
 
 keycloak:
