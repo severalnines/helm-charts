@@ -1,0 +1,61 @@
+{{- with .Values.gatewayAPI.headers }}
+{{- if and .proxyProtocol.enabled (not .enabled) }}
+{{- fail "gatewayAPI.headers.proxyProtocol.enabled needs gatewayAPI.headers.enabled - the PROXY protocol setting lives in that ClientTrafficPolicy, and without it Envoy cannot read the header the LB sends" }}
+{{- end }}
+{{- if and .proxyProtocol.enabled .useForwardedHeaders }}
+{{- fail "gatewayAPI.headers.proxyProtocol and useForwardedHeaders cannot both be enabled - trusting X-Forwarded-For lets clients spoof the IP that PROXY protocol provides" }}
+{{- end }}
+{{- end }}
+{{- if and (include "ccxdeps.gatewayAPI.enabled" .) .Values.gatewayAPI.headers.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: ccxdeps-global-headers
+  labels:
+    {{- include "ccx.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.gatewayAPI.headers.targetGatewayName | required ".Values.gatewayAPI.headers.targetGatewayName is required" }}
+  headers:
+    lateResponseHeaders:
+      {{- $set := deepCopy (.Values.gatewayAPI.headers.set | default dict) }}
+      {{- with .Values.gatewayAPI.headers.contentSecurityPolicy }}
+      {{- if .enabled }}
+      {{- $_ := set $set "Content-Security-Policy" (.value | required "gatewayAPI.headers.contentSecurityPolicy.value is required when enabled") }}
+      {{- end }}
+      {{- end }}
+      {{- with $set }}
+      # "set" overwrites backend values, like ingress-nginx addHeaders (more_set_headers).
+      set:
+        {{- range $name, $value := . }}
+        - name: {{ $name }}
+          value: {{ $value | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.gatewayAPI.headers.add }}
+      add:
+        {{- range $name, $value := . }}
+        - name: {{ $name }}
+          value: {{ $value | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.gatewayAPI.headers.remove }}
+      remove:
+        {{- range . }}
+        - {{ . }}
+        {{- end }}
+      {{- end }}
+  {{- with .Values.gatewayAPI.headers.proxyProtocol }}
+  {{- if .enabled }}
+  proxyProtocol:
+    optional: {{ .optional }}
+  {{- end }}
+  {{- end }}
+  {{- if .Values.gatewayAPI.headers.useForwardedHeaders }}
+  clientIPDetection:
+    xForwardedFor:
+      numTrustedHops: 1
+  {{- end }}
+{{- end }}
