@@ -144,7 +144,7 @@ ccx:
 
   ## default settings for all backend components
   backend:
-    image: europe-docker.pkg.dev/severalnines-public/ccx/ccx-backend:7418
+    image: europe-docker.pkg.dev/severalnines-public/ccx/ccx-backend:7670
 
   ## postgresql server used by all backend components
   db:
