@@ -15,6 +15,23 @@ victoria-metrics-single:
   #set enabled to false to disable this app
   enabled: true
   server:
+    # Run as non-root (the image defaults to root). The subchart drops the
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      enabled: true
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
     service:
       servicePort: 9090
       # The subchart defaults to "None" (headless), which bypasses the 9090 -> 8428 port mapping, so
@@ -425,6 +442,19 @@ victoria-metrics-alert:
   #set enabled to false to disable this app
   enabled: true
   server:
+    # Run as non-root (the image defaults to root). Stateless, so no fsGroup.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
     podAnnotations:
       prometheus.io/scrape: 'true'
       prometheus.io/port: '8880'
@@ -1427,6 +1457,8 @@ kube-state-metrics:
 grafana:
   #set enabled to false to disable this app
   enabled: true
+  initChownData:
+    enabled: false
   service:
     enabled: true
     type: ClusterIP
